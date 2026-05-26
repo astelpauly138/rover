@@ -68,6 +68,7 @@ export interface ProductDetail {
   image_url: string | null;
   datasheet_url: string | null;
   source_url: string | null;
+  suppliers: string[];
 }
 
 export interface SearchResult {
@@ -75,6 +76,7 @@ export interface SearchResult {
   manufacturer_part_number: string;
   name: string;
   manufacturer_id: string;
+  description: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -133,11 +135,71 @@ export function useCategoriesWithCounts() {
 // Hooks — Product lists
 // ---------------------------------------------------------------------------
 
-export function useAllProducts() {
+export interface ProductPage {
+  items: ProductRow[];
+  total: number;
+}
+
+export interface AllProductsFilters {
+  manufacturerIds?: string[];
+  categoryIds?: string[];
+}
+
+export interface FacetItem {
+  id: string;
+  name: string;
+  product_count: number;
+}
+
+export interface ProductFacets {
+  total: number;
+  categories: FacetItem[];
+  brands: FacetItem[];
+}
+
+export function useAllProducts(
+  page: number = 1,
+  pageSize: number = 20,
+  filters: AllProductsFilters = {},
+) {
+  const offset = (page - 1) * pageSize;
+  // Sort so the query key is stable regardless of selection order.
+  const manufacturerIds = [...(filters.manufacturerIds ?? [])].sort();
+  const categoryIds = [...(filters.categoryIds ?? [])].sort();
+
   return useQuery({
-    queryKey: ['products', 'all'],
-    queryFn: ({ signal }) => fetchJson<ProductRow[]>(`${API_BASE}/api/products`, signal),
+    queryKey: ['products', 'all', page, pageSize, manufacturerIds, categoryIds],
+    queryFn: ({ signal }) => {
+      const qs = new URLSearchParams({
+        limit: String(pageSize),
+        offset: String(offset),
+      });
+      if (manufacturerIds.length) qs.set('manufacturer_id', manufacturerIds.join(','));
+      if (categoryIds.length) qs.set('category_id', categoryIds.join(','));
+      return fetchJson<ProductPage>(`${API_BASE}/api/products?${qs.toString()}`, signal);
+    },
     staleTime: CATALOG_STALE_MS,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useProductFacets(filters: AllProductsFilters = {}) {
+  const manufacturerIds = [...(filters.manufacturerIds ?? [])].sort();
+  const categoryIds = [...(filters.categoryIds ?? [])].sort();
+
+  return useQuery({
+    queryKey: ['products', 'facets', manufacturerIds, categoryIds],
+    queryFn: ({ signal }) => {
+      const qs = new URLSearchParams();
+      if (manufacturerIds.length) qs.set('manufacturer_id', manufacturerIds.join(','));
+      if (categoryIds.length) qs.set('category_id', categoryIds.join(','));
+      const url = qs.toString()
+        ? `${API_BASE}/api/products/facets?${qs.toString()}`
+        : `${API_BASE}/api/products/facets`;
+      return fetchJson<ProductFacets>(url, signal);
+    },
+    staleTime: CATALOG_STALE_MS,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -201,12 +263,15 @@ export function useProductDetail(productId: string | undefined) {
 // Hooks — Search
 // ---------------------------------------------------------------------------
 
-export function useProductSearch(query: string) {
+export function useProductSearch(query: string, limit: number = 8) {
   const trimmed = query.trim();
   return useQuery({
-    queryKey: ['search', trimmed],
+    queryKey: ['search', trimmed, limit],
     queryFn: ({ signal }) =>
-      fetchJson<SearchResult[]>(`${API_BASE}/api/search?q=${encodeURIComponent(trimmed)}`, signal),
+      fetchJson<SearchResult[]>(
+        `${API_BASE}/api/search?q=${encodeURIComponent(trimmed)}&limit=${limit}`,
+        signal,
+      ),
     enabled: trimmed.length >= 2,
     placeholderData: keepPreviousData,
     staleTime: SEARCH_STALE_MS,

@@ -244,8 +244,14 @@ export interface ProjectReferenceFile {
   mimeType    : string;
   /** File size in bytes */
   size        : number;
-  /** Extracted plain-text content (empty for unsupported formats like images/CAD) */
+  /** Extracted plain-text content. Empty for files sent as native binary
+   *  (PDFs, images) — those go to Claude as document/image content blocks
+   *  via base64Data instead. */
   contentText : string;
+  /** Raw base64-encoded bytes for files sent to Claude natively (PDFs and
+   *  images). Lets Claude read text + diagrams + images in PDFs and see
+   *  uploaded image drawings. Empty for files processed via text extraction. */
+  base64Data ?: string;
   /** ISO timestamp of when the file was added */
   addedAt     : string;
 }

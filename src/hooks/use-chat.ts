@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { env } from '../config/env';
 import { authHeaders, fetchAuthed } from '../lib/api';
@@ -127,7 +127,14 @@ export function useChatSend({ sessionId, type = 'chat' }: UseChatSendArgs): UseC
   const [liveTitle, setLiveTitle] = useState<string | null>(null);
 
   // Reset local state when the user navigates to a different session.
+  // Skip the reset on the first-message promotion (null → assigned UUID)
+  // so the just-sent exchange stays on screen while persisted refetches.
+  const prevSessionIdRef = useRef<string | null>(null);
   useEffect(() => {
+    const wasFirstMessagePromotion =
+      prevSessionIdRef.current === null && sessionId !== null;
+    prevSessionIdRef.current = sessionId;
+    if (wasFirstMessagePromotion) return;
     setOptimistic([]);
     setError(null);
     setLiveTitle(null);
@@ -168,11 +175,12 @@ export function useChatSend({ sessionId, type = 'chat' }: UseChatSendArgs): UseC
           headers: {
             ...(await authHeaders()),
             'Content-Type': 'application/json',
+            Accept: 'text/event-stream',
           },
           body: JSON.stringify(body),
         });
 
-        if (!res.ok) {
+        if (!res.ok || !res.body) {
           const errBody = (await res.json().catch(() => ({}))) as {
             detail?: unknown;
             error?: string;
@@ -195,30 +203,126 @@ export function useChatSend({ sessionId, type = 'chat' }: UseChatSendArgs): UseC
           return null;
         }
 
-        const data = (await res.json()) as ChatResponse;
-        setLastUsage(data.usage ?? null);
-        setLastProducts(data.products ?? []);
-        if (data.title) setLiveTitle(data.title);
+        // ----- Stream consumption (Server-Sent Events) -----
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let sseBuffer = '';
+        let assistantContent = '';
+        let assistantStarted = false;
+        let serverSessionId: string = sessionId ?? '';
+        let serverTitle: string | null = null;
+        let streamError: string | null = null;
 
-        setOptimistic((prev) => [
-          ...prev,
-          {
-            role: 'assistant',
-            content: data.answer ?? '',
-            created_at: new Date().toISOString(),
-          },
-        ]);
+        const appendAssistantToken = (chunk: string) => {
+          assistantContent += chunk;
+          if (!assistantStarted) {
+            assistantStarted = true;
+            setOptimistic((prev) => [
+              ...prev,
+              {
+                role: 'assistant',
+                content: assistantContent,
+                created_at: new Date().toISOString(),
+              },
+            ]);
+          } else {
+            setOptimistic((prev) => {
+              if (prev.length === 0) return prev;
+              const last = prev[prev.length - 1];
+              if (last.role !== 'assistant') return prev;
+              const next = prev.slice();
+              next[next.length - 1] = { ...last, content: assistantContent };
+              return next;
+            });
+          }
+        };
+
+        const handleEvent = (raw: string) => {
+          // Each SSE record is a block of lines; we only emit one "data:" line per event.
+          const dataLine = raw
+            .split('\n')
+            .find((l) => l.startsWith('data:'));
+          if (!dataLine) return;
+          const payload = dataLine.slice(5).trim();
+          if (!payload) return;
+
+          let event: Record<string, unknown>;
+          try {
+            event = JSON.parse(payload) as Record<string, unknown>;
+          } catch {
+            return;
+          }
+
+          switch (event.type) {
+            case 'meta': {
+              if (typeof event.session_id === 'string') {
+                serverSessionId = event.session_id;
+              }
+              setLastProducts((event.products as ChatProduct[]) ?? []);
+              break;
+            }
+            case 'token': {
+              const content = event.content;
+              if (typeof content === 'string' && content.length > 0) {
+                appendAssistantToken(content);
+              }
+              break;
+            }
+            case 'done': {
+              const title = event.title;
+              if (typeof title === 'string' && title.length > 0) {
+                serverTitle = title;
+                setLiveTitle(title);
+              }
+              const usage = event.usage as ChatUsage | undefined;
+              if (usage) setLastUsage(usage);
+              break;
+            }
+            case 'error': {
+              streamError =
+                typeof event.message === 'string'
+                  ? event.message
+                  : 'Stream error';
+              break;
+            }
+          }
+        };
+
+        // eslint-disable-next-line no-constant-condition
+        while (true) {
+          const { done, value } = await reader.read();
+          if (value) {
+            sseBuffer += decoder.decode(value, { stream: true });
+            let sep: number;
+            // SSE events are separated by a blank line (\n\n).
+            while ((sep = sseBuffer.indexOf('\n\n')) >= 0) {
+              const raw = sseBuffer.slice(0, sep);
+              sseBuffer = sseBuffer.slice(sep + 2);
+              handleEvent(raw);
+            }
+          }
+          if (done) break;
+        }
+        // Flush any trailing chunk that didn't end with \n\n.
+        if (sseBuffer.trim().length > 0) handleEvent(sseBuffer);
+
+        if (streamError) {
+          setError({ code: 'upstream', message: streamError });
+          return null;
+        }
 
         // Refresh persisted data so the sidebar reflects new sessions/titles.
-        queryClient.invalidateQueries({
-          queryKey: ['chat_messages', user.id, data.session_id, type],
-        });
+        if (serverSessionId) {
+          queryClient.invalidateQueries({
+            queryKey: ['chat_messages', user.id, serverSessionId, type],
+          });
+        }
         queryClient.invalidateQueries({ queryKey: ['chat_sessions', user.id] });
 
         return {
-          session_id: data.session_id,
-          title: data.title ?? null,
-          answer: data.answer,
+          session_id: serverSessionId,
+          title: serverTitle,
+          answer: assistantContent,
         };
       } catch (err) {
         setError({

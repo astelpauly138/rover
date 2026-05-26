@@ -7,7 +7,6 @@ import { ProductList } from './components/inventory/ProductList';
 import { VendorCategoryList } from './components/inventory/VendorCategoryList';
 import { ProductDetail } from './components/product/ProductDetail';
 import { RetrofitStudio } from './components/retrofit/RetrofitStudio';
-import { ChatPage } from './components/chat/ChatPage';
 import { ProjectStudioPage } from './components/project-studio/ProjectStudioPage';
 import { ProjectDetailPage } from './components/project-studio/ProjectDetailPage';
 import { CompanyProfilePage } from './components/settings/CompanyProfilePage';
@@ -40,8 +39,9 @@ function App() {
               <Route path="/inventory/product/:productId" element={<ProductDetail />} />
               <Route path="/retrofit" element={<RetrofitStudio />} />
               <Route path="/retrofit/:sessionId" element={<RetrofitStudio />} />
-              <Route path="/chat" element={<ChatPage />} />
-              <Route path="/chat/:sessionId" element={<ChatPage />} />
+              {/* Chat now lives on the Home page as an embedded workspace */}
+              <Route path="/chat" element={<Navigate to="/" replace />} />
+              <Route path="/chat/:sessionId" element={<Navigate to="/" replace />} />
               <Route path="/project-studio" element={<ProjectStudioPage />} />
               <Route path="/project-studio/:projectId" element={<ProjectDetailPage />} />
               <Route path="/settings" element={<Navigate to="/settings/company-profile" replace />} />

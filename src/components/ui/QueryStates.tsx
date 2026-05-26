@@ -16,6 +16,25 @@ export function LoadingState({ label = 'Loading...', className = '' }: LoadingSt
   );
 }
 
+interface InlineSpinnerProps {
+  size?: number;
+  className?: string;
+  color?: string;
+}
+
+/** A small inline spinner intended for value slots (stat cards, count badges,
+ *  inline numbers in sentences). Renders as an inline-block so it slots in
+ *  exactly where a number/text would. */
+export function InlineSpinner({ size = 14, className = '', color }: InlineSpinnerProps) {
+  return (
+    <Loader2
+      size={size}
+      className={`animate-spin inline-block align-[-0.15em] ${className}`}
+      style={{ color: color ?? 'var(--rover-text-tertiary)' }}
+    />
+  );
+}
+
 interface ErrorStateProps {
   error: unknown;
   className?: string;

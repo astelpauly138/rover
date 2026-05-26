@@ -1115,7 +1115,7 @@ export function ProjectDetailPage() {
   const navigate = useNavigate();
 
   // Server data — fetched once + auto-revalidated by React Query.
-  const { data: serverData } = useProject(projectId ?? null);
+  const { data: serverData, isPending: isLoadingProject } = useProject(projectId ?? null);
   const updateProjectMutation = useUpdateProject();
   const saveDocumentMutation  = useSaveDocument();
 
@@ -1308,6 +1308,44 @@ export function ProjectDetailPage() {
     if (!toDownload.length) return;
     setShowBulkDownload(true);
   }, [documents, selectedDocIds]);
+
+  // Show a spinner while the query is still fetching, so the user doesn't
+  // see a brief "Project Not Found" flash before the data arrives.
+  if (!project && (isLoadingProject || serverData === undefined)) {
+    return (
+      <div className="h-[calc(100vh-70px)] flex flex-col px-6 py-6 overflow-hidden">
+        <div className="flex items-center gap-3 mb-6">
+          <button
+            onClick={() => navigate('/project-studio')}
+            className="w-8 h-8 flex items-center justify-center rounded-full"
+            style={{
+              background: 'var(--rover-glass)',
+              border: '1px solid var(--rover-glass-border)',
+              color: 'var(--rover-text-secondary)',
+              cursor: 'pointer',
+              outline: 'none',
+            }}
+          >
+            <ArrowLeft size={14} />
+          </button>
+          <h1 className="text-[20px] font-semibold" style={{ color: 'var(--rover-text)' }}>
+            Loading Project…
+          </h1>
+        </div>
+        <div className="flex-1 flex items-center justify-center">
+          <div
+            className="rounded-2xl px-8 py-10 text-center max-w-sm w-full flex flex-col items-center gap-3"
+            style={glassCardStyle}
+          >
+            <Loader2 size={28} color="#ff6b35" className="animate-spin" />
+            <p className="text-[13px]" style={{ color: 'var(--rover-text-secondary)' }}>
+              Fetching project details…
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!project) {
     return (

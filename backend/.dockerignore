@@ -1,0 +1,26 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Local virtualenvs — never copy into the image, deps get installed fresh.
+venv/
+.venv/
+env/
+
+# Secrets and local config.
+.env
+.env.*
+!.env.example
+
+# Editor / OS noise.
+.vscode/
+.idea/
+.DS_Store
+*.swp
+
+# Repo metadata not needed at runtime.
+.git/
+.gitignore
+README.md
+*.md

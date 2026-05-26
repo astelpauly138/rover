@@ -1,0 +1,6 @@
+{
+  "imports": {
+    "@supabase/supabase-js": "jsr:@supabase/supabase-js@2",
+    "jsr:@mikaelporttila/rss": "jsr:@mikaelporttila/rss@1"
+  }
+}

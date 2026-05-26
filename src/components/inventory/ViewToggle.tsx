@@ -18,7 +18,7 @@ export function ViewToggle({ active, onChange }: ViewToggleProps) {
         <button
           key={v.key}
           onClick={() => onChange(v.key)}
-          className="px-4 py-[5px] rounded-full text-[13px] font-normal transition-all duration-200"
+          className="px-4 py-[5px] rounded-full text-[13px] font-normal transition-all duration-200 cursor-pointer"
           style={{
             color: active === v.key ? 'var(--rover-text)' : 'var(--rover-text-tertiary)',
             background: active === v.key ? 'var(--rover-glass)' : 'transparent',

@@ -1,9 +1,12 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Search, ArrowRight, Package, Building2, Layers, Bot, Newspaper, ChevronRight, X, ExternalLink } from 'lucide-react';
-import { useNews } from '../../hooks/queries/use-news';
+import { Search, ArrowRight, Package, Building2, Layers, Newspaper, ChevronRight, X, Sparkles } from 'lucide-react';
+import { useNews, type NewsItem } from '../../hooks/queries/use-news';
 import { useHomeStats, useCategoryNames, useProductSearch, useManufacturers } from '../../hooks/queries/use-home-stats';
 import { glassStyle, glassCardStyle } from '../../styles/glass';
+import { NewsModal } from './NewsModal';
+import { ChatWorkspace } from '../chat/ChatWorkspace';
+import { InlineSpinner } from '../ui/QueryStates';
 
 
 export function HomePage() {
@@ -11,6 +14,7 @@ export function HomePage() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [notFound, setNotFound] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
+  const [selectedNews, setSelectedNews] = useState<NewsItem | null>(null);
   const navigate = useNavigate();
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -74,7 +78,14 @@ export function HomePage() {
           Find any part, instantly.
         </h1>
         <p className="text-[14px] mt-2" style={{ color: 'var(--rover-text-tertiary)' }}>
-          Search across {stats?.vendor_count ?? 0} vendors and {stats?.product_count ?? 0}+ industrial automation products
+          {statsQuery.isLoading || !stats ? (
+            <span className="inline-flex items-center gap-2">
+              <InlineSpinner size={13} />
+              <span>Loading catalog…</span>
+            </span>
+          ) : (
+            <>Search across {stats.vendor_count} vendors and {stats.product_count}+ industrial automation products</>
+          )}
         </p>
 
         <form onSubmit={handleSearch} className="mt-6 flex justify-center">
@@ -138,7 +149,15 @@ export function HomePage() {
           </div>
         )}
 
-        {!notFound && categoryNames.length > 0 && (
+        {!notFound && categoryNamesQuery.isLoading && (
+          <div className="flex items-center justify-center gap-2 mt-4">
+            <InlineSpinner size={12} />
+            <span className="text-[11px]" style={{ color: 'var(--rover-text-tertiary)' }}>
+              Loading categories…
+            </span>
+          </div>
+        )}
+        {!notFound && !categoryNamesQuery.isLoading && categoryNames.length > 0 && (
           <div className="flex items-center justify-center gap-2 mt-4 flex-wrap">
             {categoryNames.map((cat) => (
               <Link
@@ -157,15 +176,17 @@ export function HomePage() {
       {/* Stats Row */}
       <div className="grid grid-cols-3 gap-2 mb-3">
         {[
-          { to: '/inventory?view=all', icon: Package, count: stats?.product_count ?? 0, label: 'Products' },
-          { to: '/inventory?view=vendor', icon: Building2, count: stats?.vendor_count ?? 0, label: 'Vendors' },
-          { to: '/inventory?view=category', icon: Layers, count: stats?.category_count ?? 0, label: 'Categories' },
+          { to: '/inventory?view=all', icon: Package, count: stats?.product_count, label: 'Products' },
+          { to: '/inventory?view=vendor', icon: Building2, count: stats?.vendor_count, label: 'Vendors' },
+          { to: '/inventory?view=category', icon: Layers, count: stats?.category_count, label: 'Categories' },
         ].map((stat) => (
           <Link key={stat.label} to={stat.to} className="rounded-2xl px-4 py-2.5 transition-all" style={glassCardStyle}>
             <div className="flex items-center gap-2.5">
               <stat.icon size={14} className="text-rover-accent" />
               <div>
-                <p className="text-[16px] font-semibold leading-none" style={{ color: 'var(--rover-text)' }}>{stat.count}</p>
+                <p className="text-[16px] font-semibold leading-none" style={{ color: 'var(--rover-text)' }}>
+                  {statsQuery.isLoading || stat.count === undefined ? <InlineSpinner size={14} /> : stat.count}
+                </p>
                 <p className="text-[10px] mt-0.5" style={{ color: 'var(--rover-text-tertiary)' }}>{stat.label}</p>
               </div>
             </div>
@@ -173,10 +194,24 @@ export function HomePage() {
         ))}
       </div>
 
-      {/* Bottom: Ask Rover + News */}
+      {/* Bottom: Ask Rover (full workspace) + News */}
       <div className="flex-1 grid grid-cols-[1fr_280px] gap-3 min-h-0">
-        <div className="flex flex-col gap-2 min-h-0">
-          <HomeAskRoverMini />
+        <div className="flex flex-col min-h-0 min-w-0 gap-3">
+          <div className="flex-1 min-h-0">
+            <ChatWorkspace />
+          </div>
+          <div
+            className="shrink-0 rounded-2xl px-4 py-3 text-center"
+            style={glassCardStyle}
+          >
+            <Sparkles size={14} className="mx-auto mb-1" style={{ color: '#a855f7' }} />
+            <h3 className="text-[12px] font-semibold" style={{ color: 'var(--rover-text)' }}>
+              AI-powered industrial automation copilot
+            </h3>
+            <p className="text-[10px] mt-0.5" style={{ color: 'var(--rover-text-tertiary)' }}>
+              Ask technical questions, look up parts in plain English, and generate full engineering deliverables — all backed by live AI with a curated industrial catalog as fallback.
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-col min-h-0">
@@ -185,80 +220,36 @@ export function HomePage() {
             <h2 className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: 'var(--rover-text-tertiary)' }}>Industry News</h2>
           </div>
           <div className="flex-1 overflow-y-auto space-y-1 pr-1">
-            {news.map((item) => (
-              <div key={item.id} className="rounded-xl px-3.5 py-2 transition-all cursor-default" style={glassCardStyle}>
+            {newsQuery.isLoading && (
+              <div className="flex items-center justify-center gap-2 py-4">
+                <InlineSpinner size={12} />
+                <span className="text-[11px]" style={{ color: 'var(--rover-text-tertiary)' }}>
+                  Loading news…
+                </span>
+              </div>
+            )}
+            {!newsQuery.isLoading && news.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSelectedNews(item)}
+                className="w-full text-left rounded-xl px-3.5 py-2 transition-all cursor-pointer hover:opacity-80"
+                style={glassCardStyle}
+              >
                 <div className="flex items-center justify-between gap-3">
                   <h3 className="text-[12px] font-medium truncate" style={{ color: 'var(--rover-text)' }}>{item.title}</h3>
                   <span className="text-[9px] shrink-0" style={{ color: 'var(--rover-text-tertiary)', opacity: 0.6 }}>{item.source}</span>
                 </div>
-              </div>
+              </button>
             ))}
           </div>
         </div>
       </div>
+
+      {selectedNews && (
+        <NewsModal item={selectedNews} onClose={() => setSelectedNews(null)} />
+      )}
     </div>
   );
 }
 
-function HomeAskRoverMini() {
-  const [input, setInput] = useState('');
-  const navigate = useNavigate();
-
-  // The Home mini is a launcher: typing here opens the full /chat page and
-  // lets it create the session + send the first message.
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const text = input.trim();
-    if (!text) return;
-    setInput('');
-    navigate('/chat', { state: { initialMessage: text } });
-  };
-
-  const handleOpenChat = () => navigate('/chat');
-
-  return (
-    <div className="rounded-xl overflow-hidden shrink-0" style={glassCardStyle}>
-      <div
-        className="px-3 py-2 flex items-center justify-between gap-2"
-        style={{ borderBottom: '1px solid var(--rover-glass-border)' }}
-      >
-        <div className="flex items-center gap-2">
-          <div className="w-5 h-5 rounded-full bg-[rgba(255,107,53,0.12)] flex items-center justify-center">
-            <Bot size={10} className="text-rover-accent" />
-          </div>
-          <span className="text-[11px] font-medium" style={{ color: 'var(--rover-text-secondary)' }}>
-            Ask Rover
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={handleOpenChat}
-          className="flex items-center gap-1 text-[10px] hover:text-rover-accent transition-colors"
-          style={{ color: 'var(--rover-text-tertiary)' }}
-        >
-          Open chat
-          <ExternalLink size={9} />
-        </button>
-      </div>
-      <div className="px-3 py-2">
-        <form onSubmit={handleSubmit} className="flex gap-1.5">
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="e.g. What PLC supports PROFINET?"
-            className="flex-1 px-3 py-[4px] rounded-full text-[10px] focus:outline-none transition-all"
-            style={{ background: 'var(--rover-surface)', color: 'var(--rover-text)' }}
-          />
-          <button
-            type="submit"
-            disabled={!input.trim()}
-            className="w-5 h-5 bg-rover-accent rounded-full flex items-center justify-center shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <ArrowRight size={10} className="text-white" />
-          </button>
-        </form>
-      </div>
-    </div>
-  );
-}

@@ -29,6 +29,56 @@ export interface ExtractionResult {
   truncated: boolean;
 }
 
+export interface FileContent {
+  /** Extracted text (for DOCX/XLSX/TXT/CSV/etc.). Empty when base64Data set. */
+  text     : string;
+  truncated: boolean;
+  /** Raw base64-encoded bytes for files sent to Claude as native content
+   *  blocks (PDFs + images). Empty for text-extracted files. */
+  base64Data?: string;
+}
+
+const NATIVE_IMAGE_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+]);
+
+/** Decide whether a file should go to Claude as a native binary content
+ *  block (PDF or image) or as extracted text. PDFs + images go native so
+ *  Claude reads diagrams, scanned content, and full visual context. */
+export async function extractOrEncodeFile(file: File): Promise<FileContent> {
+  const lowerName = file.name.toLowerCase();
+  const ext = lowerName.slice(lowerName.lastIndexOf('.'));
+
+  // PDFs → native binary (Claude reads text + images in the doc)
+  if (file.type === 'application/pdf' || ext === '.pdf') {
+    return { text: '', truncated: false, base64Data: await toBase64(file) };
+  }
+
+  // PNG/JPG/GIF/WEBP → native binary (Claude vision)
+  if (NATIVE_IMAGE_MIMES.has(file.type)) {
+    return { text: '', truncated: false, base64Data: await toBase64(file) };
+  }
+
+  // Everything else → text extraction (DOCX, XLSX, TXT, CSV, etc.)
+  const { text, truncated } = await extractTextFromFile(file);
+  return { text, truncated };
+}
+
+async function toBase64(file: File): Promise<string> {
+  const buf = await file.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  // Chunk to avoid `Maximum call stack size exceeded` on large files.
+  let binary = '';
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(binary);
+}
+
 /**
  * Extract plain-text content from a File. Always resolves — never throws.
  * Returns empty string + truncated:false for unsupported formats.

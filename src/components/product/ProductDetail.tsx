@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { useParams, Navigate } from 'react-router-dom';
+import { ExternalLink, Mail } from 'lucide-react';
 import { Breadcrumb } from '../ui/Breadcrumb';
 import { glassCardStyle } from '../../styles/glass';
 import { LoadingState, ErrorState } from '../ui/QueryStates';
@@ -7,12 +9,27 @@ import {
   useManufacturers,
   useCategoriesWithCounts,
 } from '../../hooks/queries/use-home-stats';
+import { SendEnquiryModal } from './SendEnquiryModal';
+
+function formatPrice(price: number, currency: string | null): string {
+  const code = currency?.trim() || 'USD';
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency: code,
+      maximumFractionDigits: 2,
+    }).format(price);
+  } catch {
+    return `${code} ${price.toLocaleString()}`;
+  }
+}
 
 export function ProductDetail() {
   const { productId } = useParams();
   const productQuery = useProductDetail(productId);
   const { data: manufacturers } = useManufacturers();
   const { data: categoriesList } = useCategoriesWithCounts();
+  const [enquiryOpen, setEnquiryOpen] = useState(false);
 
   if (productQuery.isLoading) return <LoadingState label="Loading product..." />;
   if (productQuery.error) return <ErrorState error={productQuery.error} className="m-6" />;
@@ -46,20 +63,69 @@ export function ProductDetail() {
       <div className="mt-4 flex-1 overflow-y-auto pr-2">
         {/* Product header */}
         <div>
-          <h2 className="text-[18px] font-semibold tracking-tight" style={{ color: 'var(--rover-text)' }}>
-            {product.manufacturer_part_number || product.name}
-          </h2>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-[18px] font-semibold tracking-tight" style={{ color: 'var(--rover-text)' }}>
+                {product.manufacturer_part_number || product.name}
+              </h2>
 
-          <div className="flex items-center gap-1.5 text-[12px] mt-1" style={{ color: 'var(--rover-text-tertiary)' }}>
-            {manufacturerName && <span>{manufacturerName}</span>}
-            {manufacturerName && categoryName && <span>·</span>}
-            {categoryName && <span>{categoryName}</span>}
+              <div className="flex items-center gap-1.5 text-[12px] mt-1" style={{ color: 'var(--rover-text-tertiary)' }}>
+                {manufacturerName && <span>{manufacturerName}</span>}
+                {manufacturerName && categoryName && <span>·</span>}
+                {categoryName && <span>{categoryName}</span>}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setEnquiryOpen(true)}
+              className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[12px] font-medium transition-colors cursor-pointer"
+              style={{ background: '#5ab0ff', color: '#0b1220' }}
+            >
+              <Mail size={12} />
+              Send Enquiry
+            </button>
           </div>
 
           {product.description && (
             <p className="text-[13px] mt-3 leading-relaxed" style={{ color: 'var(--rover-text-secondary)' }}>
               {product.description}
             </p>
+          )}
+
+          {(product.price != null || product.datasheet_url) && (
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              {product.price != null && (
+                <span
+                  className="inline-flex items-center px-3 py-1.5 rounded-full text-[12px] font-medium"
+                  style={{
+                    background: 'rgba(90, 176, 255, 0.12)',
+                    color: '#5ab0ff',
+                    border: '1px solid rgba(90, 176, 255, 0.28)',
+                  }}
+                >
+                  {formatPrice(product.price, product.currency)}
+                </span>
+              )}
+              {product.datasheet_url && (
+                <a
+                  href={product.datasheet_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium transition-colors"
+                  style={{
+                    background: 'var(--rover-glass)',
+                    color: 'var(--rover-text)',
+                    border: '1px solid var(--rover-glass-border)',
+                    backdropFilter: 'blur(20px)',
+                    WebkitBackdropFilter: 'blur(20px)',
+                  }}
+                >
+                  Datasheet
+                  <ExternalLink size={11} />
+                </a>
+              )}
+            </div>
           )}
         </div>
 
@@ -84,6 +150,15 @@ export function ProductDetail() {
           </div>
         )}
       </div>
+
+      {enquiryOpen && (
+        <SendEnquiryModal
+          productId={product.id}
+          productLabel={product.manufacturer_part_number || product.name}
+          suppliers={product.suppliers ?? []}
+          onClose={() => setEnquiryOpen(false)}
+        />
+      )}
     </div>
   );
 }

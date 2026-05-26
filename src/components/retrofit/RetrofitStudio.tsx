@@ -13,6 +13,7 @@ import {
   useRetrofitTurns,
   type RetrofitSessionSummary,
 } from '../../hooks/use-retrofit';
+import { InlineSpinner } from '../ui/QueryStates';
 
 export function RetrofitStudio() {
   const { sessionId } = useParams<{ sessionId: string }>();
@@ -90,7 +91,15 @@ export function RetrofitStudio() {
       {/* Layout: left content + right chat bubble */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-4 items-start">
         <div className="space-y-4 min-w-0">
-          {sessions.length > 0 && (
+          {sessionsQuery.isLoading && (
+            <div className="flex items-center gap-2">
+              <InlineSpinner size={12} />
+              <span className="text-[11px]" style={{ color: 'var(--rover-text-tertiary)' }}>
+                Loading recent sessions…
+              </span>
+            </div>
+          )}
+          {!sessionsQuery.isLoading && sessions.length > 0 && (
             <SessionChips
               sessions={sessions}
               activeId={sessionId ?? null}

@@ -29,6 +29,7 @@ dist-ssr
 .env
 
 # Python
-backend/
+backend/venv/
+backend/.env
 __pycache__/
 *.pyc

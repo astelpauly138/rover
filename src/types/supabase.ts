@@ -175,25 +175,7 @@ export interface Database {
         Update: Partial<Database['public']['Tables']['products']['Insert']>;
         Relationships: [];
       };
-      news: {
-        Row: {
-          id: string;
-          title: string;
-          date: string;
-          summary: string | null;
-          source: string | null;
-          created_at: string;
-        };
-        Insert: {
-          id?: string;
-          title: string;
-          date: string;
-          summary?: string | null;
-          source?: string | null;
-        };
-        Update: Partial<Database['public']['Tables']['news']['Insert']>;
-        Relationships: [];
-      };
+      // news: removed — frontend now reads via the backend's /api/news route.
       profiles: {
         Row: {
           id: string;
